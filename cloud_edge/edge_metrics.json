@@ -1,0 +1,14 @@
+{
+  "platform": "Windows",
+  "input_bytes": 16777216,
+  "input_sha256": "5c70cd5e738de7e648273b89642c2168c11ad3dbf0ce54f245902b1395d3168e",
+  "edge_wall_seconds": 0.159193,
+  "edge_trials_seconds": [
+    0.218735,
+    0.156133,
+    0.150396,
+    0.174293,
+    0.159193
+  ],
+  "blur_output": "checksum=2114500243"
+}
