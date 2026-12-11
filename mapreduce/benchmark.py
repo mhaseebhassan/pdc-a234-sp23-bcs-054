@@ -7,15 +7,19 @@ import subprocess
 import sys
 from time import monotonic, sleep
 from urllib.error import URLError
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
-MASTER_WEB = "http://127.0.0.1:8080"
-APP_WEB = "http://127.0.0.1:4040"
-MASTER = "spark://127.0.0.1:7077"
+HOST = os.environ.get("PDC_SPARK_HOST", "127.0.0.1")
+UI_PORT = int(os.environ.get("PDC_SPARK_UI_PORT", "8080"))
+APP_PORT = int(os.environ.get("PDC_SPARK_APP_PORT", "4040"))
+MASTER_PORT = os.environ.get("PDC_SPARK_MASTER_PORT", "7077")
+MASTER_WEB = f"http://{HOST}:{UI_PORT}"
+APP_WEB = f"http://{HOST}:{APP_PORT}"
+MASTER = f"spark://{HOST}:{MASTER_PORT}"
 
 
 def fetch(url):
-    with urlopen(url, timeout=1) as response:
+    with build_opener(ProxyHandler({})).open(url, timeout=1) as response:
         return response.read()
 
 
@@ -29,7 +33,7 @@ def wait_for_workers(count):
         except (OSError, URLError):
             pass
         sleep(0.2)
-    raise RuntimeError(f"Spark did not register {count} workers on port 8080")
+    raise RuntimeError(f"Spark did not register {count} workers at {MASTER_WEB}")
 
 
 def capture(output, latest_tasks):
@@ -55,12 +59,15 @@ def capture(output, latest_tasks):
 
 
 def launch(command, logfile, stack):
-    env = os.environ | {"SPARK_LOCAL_IP": "127.0.0.1", "PYSPARK_PYTHON": sys.executable}
+    env = os.environ | {"SPARK_LOCAL_IP": HOST, "PYSPARK_PYTHON": sys.executable}
     log = stack.enter_context(logfile.open("wb"))
     process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, env=env)
     def stop():
         if process.poll() is None:
-            process.terminate()
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/pid", str(process.pid), "/t", "/f"], capture_output=True)
+            else:
+                process.terminate()
             try:
                 process.wait(timeout=10)
             except subprocess.TimeoutExpired:
@@ -81,27 +88,34 @@ def main():
     work = Path(os.environ.get("PDC_SPARK_WORK", "/tmp/pdc-tools/work"))
     work.mkdir(parents=True, exist_ok=True)
     spark_bin = Path(os.environ["SPARK_HOME"]) / "bin"
+    suffix = ".cmd" if os.name == "nt" else ""
     job = Path(__file__).resolve().with_name("job.py")
+    python_files = ["--py-files", f"{job.with_name('mapper.py')},{job.with_name('reducer.py')}"]
+    if os.name == "nt":
+        python_path = os.pathsep.join(filter(None, (str(job.parent), os.environ.get("PYTHONPATH"))))
+        os.environ["PYTHONPATH"] = python_path
+        python_files = ["--conf", f"spark.executorEnv.PYTHONPATH={python_path}"]
     with ExitStack() as cluster:
-        launch([spark_bin / "spark-class", "org.apache.spark.deploy.master.Master",
-                "--host", "127.0.0.1", "--port", "7077", "--webui-port", "8080"],
+        launch([spark_bin / f"spark-class{suffix}", "org.apache.spark.deploy.master.Master",
+                "--host", HOST, "--port", MASTER_PORT, "--webui-port", str(UI_PORT)],
                work / "master.log", cluster)
         for workers in (1, 2):
             worker_dir = work / f"worker-{workers}"
             worker_dir.mkdir(exist_ok=True)
-            launch([spark_bin / "spark-class", "org.apache.spark.deploy.worker.Worker",
-                    "--host", "127.0.0.1", "--webui-port", str(8080 + workers),
+            launch([spark_bin / f"spark-class{suffix}", "org.apache.spark.deploy.worker.Worker",
+                    "--host", HOST, "--webui-port", str(UI_PORT + workers),
                     "--cores", "1", "--memory", "1024m", "--work-dir", worker_dir, MASTER],
                    work / f"worker-{workers}.log", cluster)
             wait_for_workers(workers)
             print(f"Spark standalone registered {workers} worker(s)", flush=True)
             with ExitStack() as application:
-                process = launch([spark_bin / "spark-submit", "--master", MASTER,
-                                  "--conf", "spark.driver.host=127.0.0.1",
+                process = launch([spark_bin / f"spark-submit{suffix}", "--master", MASTER,
+                                  "--conf", f"spark.driver.host={HOST}",
+                                  "--conf", f"spark.ui.port={APP_PORT}",
                                   "--conf", "spark.executor.cores=1",
                                   "--conf", "spark.executor.memory=512m",
                                   "--conf", f"spark.cores.max={workers}",
-                                  "--py-files", f"{job.with_name('mapper.py')},{job.with_name('reducer.py')}",
+                                  *python_files,
                                   job, args.roll, args.log.resolve(), str(workers), output],
                                  work / f"job-{workers}.log", application)
                 best = (0, 0, 0)

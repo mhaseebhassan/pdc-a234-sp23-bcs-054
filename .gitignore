@@ -6,3 +6,6 @@ __pycache__/
 /.build/
 *.exe
 *.o
+/SP23-BCS-054.docx
+/evidence/per_ip_pipeline.json
+/evidence/summary_pipeline.json
