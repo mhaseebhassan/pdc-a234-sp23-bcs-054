@@ -1,12 +1,15 @@
 {
   "initial_leader": 4,
   "replacement_leader": 3,
-  "convergence_seconds": 4.395,
+  "kill_logged_utc": "2026-12-11T14:05:40.933+00:00",
+  "first_detection_utc": "2026-12-11T14:05:44.648+00:00",
+  "detection_seconds": 3.715,
+  "convergence_seconds": 4.16,
   "survivor_pids": [
-    23528,
-    2984,
-    5544,
-    20168
+    22536,
+    22580,
+    6680,
+    7272
   ],
   "survivor_states": {
     "0": 3,

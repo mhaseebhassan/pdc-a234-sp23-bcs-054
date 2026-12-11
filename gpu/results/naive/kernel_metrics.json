@@ -3,6 +3,6 @@
   "version": "naive",
   "image_size": "4096x4096",
   "gpu": "T4",
-  "kernel_ms": 1.447904,
+  "kernel_ms": 0.991520,
   "speedup_vs_naive": 1.000000
 }

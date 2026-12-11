@@ -1,4 +1,5 @@
 import argparse
+from datetime import datetime
 import json
 from pathlib import Path
 import subprocess
@@ -42,15 +43,23 @@ def main():
             processes.append(subprocess.Popen(command + common + ["--id", str(node_id)]))
         before = wait_for_leader(range(5), 4, args.base, monotonic() + 15)
         append_log(log, f"HARNESS initial agreement {before}")
+        # Collect a normal heartbeat cycle before injecting the failure.
+        sleep(1.1)
         (args.output / "election_before.txt").write_text(log.read_text(encoding="utf-8"), encoding="utf-8")
         start = monotonic()
         processes[4].kill()
         processes[4].wait(timeout=2)
-        append_log(log, "HARNESS killed incumbent node 4")
+        kill_stamp = append_log(log, "HARNESS killed incumbent node 4")
         after = wait_for_leader(range(4), 3, args.base, start + 10)
         elapsed = monotonic() - start
         append_log(log, f"HARNESS survivor agreement {after} in {elapsed:.3f} s")
+        after_kill = log.read_text(encoding="utf-8").split("HARNESS killed incumbent node 4\n", 1)[1]
+        detected = next(line.split(maxsplit=1)[0] for line in after_kill.splitlines()
+                        if "MISS heartbeat 3/3 to node 4" in line)
+        detection_seconds = (datetime.fromisoformat(detected) - datetime.fromisoformat(kill_stamp)).total_seconds()
         result = {"initial_leader": 4, "replacement_leader": 3,
+                  "kill_logged_utc": kill_stamp, "first_detection_utc": detected,
+                  "detection_seconds": round(detection_seconds, 3),
                   "convergence_seconds": round(elapsed, 3),
                   "survivor_pids": [process.pid for process in processes[:4]],
                   "survivor_states": after}

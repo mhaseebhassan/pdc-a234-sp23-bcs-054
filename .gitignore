@@ -7,5 +7,7 @@ __pycache__/
 *.exe
 *.o
 /SP23-BCS-054.docx
+/SP23-BCS-054.pdf
+*.txt.lock
 /evidence/per_ip_pipeline.json
 /evidence/summary_pipeline.json

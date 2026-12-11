@@ -1,15 +1,18 @@
 Device: Tesla T4
 Matching outputs. checksum=2114500243
-naive kernel_ms=1.05194 speedup=1
-optimized kernel_ms=0.767744 speedup=1.37017
-async kernel_ms=0.835456 speedup=1.25912 async_ms=2.07757
+naive kernel_ms=1.49578 speedup=1
+optimized kernel_ms=1.05805 speedup=1.41371
+async kernel_ms=1.10909 speedup=1.34865 async_ms=2.11719
+End-to-end with transfers (ms): naive=4.16566 optimized=3.724 async=2.11719
 Collecting data...
-Generating '/tmp/nsys-report-c963.qdstrm'
+Generating '/tmp/nsys-report-7185.qdstrm'
 
 [1/1] [0%                          ] blur_trace.nsys-rep
 [1/1] [0%                          ] blur_trace.nsys-rep
+[1/1] [==================75%       ] blur_trace.nsys-rep
+[1/1] [==================76%       ] blur_trace.nsys-rep
 [1/1] [==================77%       ] blur_trace.nsys-rep
 [1/1] [========================100%] blur_trace.nsys-rep
 [1/1] [========================100%] blur_trace.nsys-rep
 Generated:
-	/kaggle/working/pdc_gpu/blur_trace.nsys-rep
+	/kaggle/working/pdc_gpu_retest/blur_trace.nsys-rep

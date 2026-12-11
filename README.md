@@ -12,13 +12,14 @@ python gen_image.py SP23-BCS-054 image.raw
 ## Part I — Parallel log processing
 
 ```sh
+python pipeline/sequential.py SP23-BCS-054
 python pipeline/data_parallel.py SP23-BCS-054 --workers 4
 python pipeline/pipeline.py SP23-BCS-054
 python pipeline/threaded.py SP23-BCS-054 --workers 4
 python pipeline/benchmark.py SP23-BCS-054
 ```
 
-The benchmark saves all trials in `results.csv` and writes the median full summary for each mode at the report's selected worker count (4 processes, 3 stages, 4 threads). Per-IP JSON includes both request and byte totals.
+The sequential baseline reads and aggregates the input in the calling process. The benchmark runs five interleaved trials and saves them in `results.csv`. It writes the selected median summaries for the baseline, 4 pooled processes, 3 pipeline stages, and 4 pooled threads. The four JSON summaries agree on status totals and the top IP. Per-IP JSON includes request and byte totals. The report computes each speedup as the sequential median divided by the case median.
 
 ## Part II — Leader election
 
@@ -26,7 +27,7 @@ The benchmark saves all trials in `results.csv` and writes the median full summa
 python election/demo.py --pipeline-log log.txt
 ```
 
-The harness launches five loopback XML-RPC servers, waits for consensus, kills the incumbent process and verifies survivor consensus within ten seconds. It also checks that the replacement starts and completes the Part I pipeline. To launch a node manually, use `python election/node.py --id 0` and repeat for IDs 1–4 in separate shells.
+The harness launches five loopback XML-RPC servers, waits for consensus, kills the incumbent process and verifies survivor consensus within ten seconds. It measures the interval from the logged kill to the first third missed heartbeat and checks that the replacement runs Part I. The shared `evidence/election_log.txt` records sent and received heartbeats, election requests, coordinator announcements, and responses. The earlier run is archived as `evidence/election_original.txt`. To launch a node manually, use `python election/node.py --id 0` and repeat for IDs 1–4 in separate shells.
 
 ## Part III — Kaggle T4
 
@@ -37,7 +38,7 @@ Enable the T4 accelerator and Internet in a Kaggle Python notebook. In one cell,
 !python /kaggle/working/pdc-a234/gpu/run_kaggle.py SP23-BCS-054
 ```
 
-The script compiles for the T4's `sm_75` architecture, compares every output pixel, and writes metrics, compiler diagnostics and any available Nsight trace to `/kaggle/working/pdc_gpu`. The async compute column sums the individual band's CUDA event intervals. The separate end-to-end timer includes both transfer directions and all four stream synchronizations after the host staging buffers are prepared.
+The script compiles for the T4's `sm_75` architecture, compares every output pixel, and writes metrics, compiler diagnostics and any available Nsight trace to `/kaggle/working/pdc_gpu`. The three `kernel_metrics.json` files retain the required schema. `transfer_metrics.json` records the naive and optimized synchronous transfers and kernel total alongside the four-stream total. These end-to-end measurements start with prepared pinned host buffers and include copying in and out. The async kernel-only metric sums the four band CUDA event intervals.
 
 ## Part IV — CPU box blur
 

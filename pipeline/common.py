@@ -63,12 +63,15 @@ def equal_chunks(lines, workers):
 
 
 def run(mode, path, roll, workers):
-    from pipeline import run_pipeline
-
     start = perf_counter()
     with Path(path).open(encoding="ascii") as log:
         lines = log.readlines()
-    if mode == "pipeline":
+    if mode == "sequential":
+        result = aggregate_chunk(lines)
+        workers = 1
+    elif mode == "pipeline":
+        from pipeline import run_pipeline
+
         result = run_pipeline(lines)
         workers = 3
     else:
@@ -102,10 +105,10 @@ def main(mode):
     parser = argparse.ArgumentParser(description=f"Run the {mode} log pipeline")
     parser.add_argument("roll")
     parser.add_argument("log", nargs="?", default="log.txt")
-    if mode != "pipeline":
+    if mode in ("data_parallel", "threaded"):
         parser.add_argument("--workers", type=int, choices=(1, 2, 4, 8), default=4)
     args = parser.parse_args()
-    summary, by_ip = run(mode, args.log, args.roll, getattr(args, "workers", 3))
+    summary, by_ip = run(mode, args.log, args.roll, getattr(args, "workers", 1))
     write_json(f"summary_{mode}.json", summary)
     write_json(f"per_ip_{mode}.json", by_ip)
     print(json.dumps(summary, indent=2))

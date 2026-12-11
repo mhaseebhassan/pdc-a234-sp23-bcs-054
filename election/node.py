@@ -1,5 +1,6 @@
 import argparse
 from datetime import datetime, timezone
+from errno import EACCES, EAGAIN, EDEADLK
 from http.client import HTTPConnection
 from pathlib import Path
 import subprocess
@@ -8,6 +9,11 @@ import threading
 import time
 from xmlrpc.client import ServerProxy, Transport
 from xmlrpc.server import SimpleXMLRPCServer
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 
 class TimeoutTransport(Transport):
@@ -20,9 +26,30 @@ def peer(base, node_id):
 
 
 def append_log(path, message):
-    stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
-    with open(path, "a", encoding="utf-8") as file:
-        file.write(f"{stamp} {message}\n")
+    # Serialize the append across all node processes and the test harness.
+    with open(f"{path}.lock", "a+b") as lock:
+        lock.seek(0)
+        if sys.platform == "win32":
+            while True:
+                try:
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as error:
+                    if error.errno not in (EACCES, EAGAIN, EDEADLK):
+                        raise
+                    time.sleep(0.002)
+        else:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        try:
+            stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+            with open(path, "a", encoding="utf-8") as file:
+                file.write(f"{stamp} {message}\n")
+        finally:
+            if sys.platform == "win32":
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+    return stamp
 
 
 class Node:
@@ -50,31 +77,36 @@ class Node:
     def record(self, message):
         append_log(self.log, f"node {self.node_id} {message}")
 
+    def reply(self, message, target):
+        self.record(f"SEND {message} to node {target}")
+        return message
+
     def state(self):
         with self.lock:
             return -1 if self.leader is None else self.leader
 
     def heartbeat(self, sender):
-        return self.state() == self.node_id
+        self.record(f"RECV HEARTBEAT from node {sender}")
+        response = "HEARTBEAT_ACK" if self.state() == self.node_id else "HEARTBEAT_NACK"
+        return self.reply(response, sender)
 
     def election(self, sender):
         self.record(f"RECV ELECTION from node {sender}")
         if sender >= self.node_id:
-            return "REJECTED"
+            return self.reply("REJECTED", sender)
         self.start_election()
-        self.record(f"SEND OK to node {sender}")
-        return "OK"
+        return self.reply("OK", sender)
 
     def coordinator(self, sender):
         self.record(f"RECV COORDINATOR from node {sender}")
         if sender < self.node_id:
             self.start_election()
-            return "REJECTED"
+            return self.reply("REJECTED", sender)
         with self.lock:
             self.leader = sender
             self.failures = 0
         self.record(f"LEADER {sender}")
-        return "ACK"
+        return self.reply("ACK", sender)
 
     def start_election(self):
         with self.lock:
@@ -126,11 +158,7 @@ class Node:
                 continue
             alive = False
             if leader is not None:
-                try:
-                    with peer(self.base, leader) as proxy:
-                        alive = proxy.heartbeat(self.node_id)
-                except OSError:
-                    pass
+                alive = self.send(leader, "HEARTBEAT", "heartbeat") == "HEARTBEAT_ACK"
             with self.lock:
                 if leader != self.leader:
                     continue

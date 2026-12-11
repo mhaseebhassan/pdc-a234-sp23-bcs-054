@@ -4,11 +4,11 @@ ptxas info    : Compiling entry function '_Z10naive_blurPKhPh' for 'sm_75'
 ptxas info    : Function properties for _Z10naive_blurPKhPh
     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
 ptxas info    : Used 36 registers, used 0 barriers, 368 bytes cmem[0]
-ptxas info    : Compile time = 5.902 ms
+ptxas info    : Compile time = 22.509 ms
 ptxas info    : 0 bytes gmem
 ptxas info    : Compiling entry function '_Z10tiled_blurPKhPhii' for 'sm_75'
 ptxas info    : Function properties for _Z10tiled_blurPKhPhii
     0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads
 ptxas info    : Used 37 registers, used 1 barriers, 1536 bytes smem, 376 bytes cmem[0]
-ptxas info    : Compile time = 8.139 ms
+ptxas info    : Compile time = 9.778 ms
 ptxas info    : 0 bytes gmem

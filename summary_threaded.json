@@ -2,7 +2,7 @@
   "roll": "SP23-BCS-054",
   "mode": "threaded",
   "num_workers": 4,
-  "elapsed_seconds": 1.10766,
+  "elapsed_seconds": 0.897295,
   "total_lines": 500000,
   "status_counts": {
     "2xx": 409615,

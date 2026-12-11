@@ -1,5 +1,6 @@
 Device: Tesla T4
 Matching outputs. checksum=2114500243
-naive kernel_ms=1.4479 speedup=1
-optimized kernel_ms=0.967776 speedup=1.49611
-async kernel_ms=1.04067 speedup=1.39132 async_ms=2.09757
+naive kernel_ms=0.99152 speedup=1
+optimized kernel_ms=0.69632 speedup=1.42394
+async kernel_ms=0.759936 speedup=1.30474 async_ms=2.02359
+End-to-end with transfers (ms): naive=3.65121 optimized=3.3538 async=2.02359
