@@ -35,6 +35,18 @@ void save_metrics(const std::filesystem::path& folder, const std::string& roll,
     std::cout << "\n";
 }
 
+void save_transfer_metrics(const std::filesystem::path& folder,
+                           float naive, float optimized, float async) {
+    std::ofstream out(folder / "transfer_metrics.json");
+    if (!out) throw std::runtime_error("Cannot open GPU transfer metrics file");
+    out << std::fixed << std::setprecision(6)
+        << "{\n  \"naive_sync_ms\": " << naive
+        << ",\n  \"optimized_sync_ms\": " << optimized
+        << ",\n  \"async_ms\": " << async << "\n}\n";
+    std::cout << "End-to-end with transfers (ms): naive=" << naive
+              << " optimized=" << optimized << " async=" << async << "\n";
+}
+
 int main(int argc, char** argv) {
     if (argc != 4) {
         std::cerr << "Usage: blur roll image.raw output-folder\n";
@@ -55,13 +67,18 @@ int main(int argc, char** argv) {
         CUDA(cudaMalloc(&device_input, image_bytes));
         CUDA(cudaMalloc(&device_output, image_bytes));
         CUDA(cudaMemcpy(device_input, input.data(), image_bytes, cudaMemcpyHostToDevice));
+        Pixel *host_input, *host_output;
+        CUDA(cudaMallocHost(&host_input, image_bytes));
+        CUDA(cudaMallocHost(&host_output, image_bytes));
+        std::memcpy(host_input, input.data(), image_bytes);
         cudaEvent_t start, stop;
         CUDA(cudaEventCreate(&start));
         CUDA(cudaEventCreate(&stop));
 
         AsyncBlur async;
         async.prepare(input.data());
-        std::vector<float> naive_ms, tiled_ms, async_ms, async_total;
+        std::vector<float> naive_ms, tiled_ms, async_ms;
+        std::vector<float> naive_total, tiled_total, async_total;
         auto time_kernel = [&](auto launch) {
             CUDA(cudaEventRecord(start));
             launch();
@@ -71,9 +88,18 @@ int main(int argc, char** argv) {
             CUDA(cudaEventElapsedTime(&time, start, stop));
             return time;
         };
+        auto time_sync_transfer = [&](auto launch) {
+            const auto from = Clock::now();
+            CUDA(cudaMemcpy(device_input, host_input, image_bytes, cudaMemcpyHostToDevice));
+            launch();
+            CUDA(cudaMemcpy(host_output, device_output, image_bytes, cudaMemcpyDeviceToHost));
+            return std::chrono::duration<float, std::milli>(Clock::now() - from).count();
+        };
         for (int trial = -3; trial < 31; ++trial) {
             const auto n = time_kernel([&] { launch_naive(device_input, device_output); });
             const auto t = time_kernel([&] { launch_tiled(device_input, device_output, side, 0); });
+            const auto n_total = time_sync_transfer([&] { launch_naive(device_input, device_output); });
+            const auto t_total = time_sync_transfer([&] { launch_tiled(device_input, device_output, side, 0); });
             const auto from = Clock::now();
             const auto a = async.run();
             const auto elapsed = std::chrono::duration<float, std::milli>(Clock::now() - from).count();
@@ -81,6 +107,8 @@ int main(int argc, char** argv) {
                 naive_ms.push_back(n);
                 tiled_ms.push_back(t);
                 async_ms.push_back(a);
+                naive_total.push_back(n_total);
+                tiled_total.push_back(t_total);
                 async_total.push_back(elapsed);
             }
         }
@@ -97,10 +125,13 @@ int main(int argc, char** argv) {
         save_metrics(argv[3], argv[1], "naive", gpu, baseline, baseline);
         save_metrics(argv[3], argv[1], "optimized", gpu, median(tiled_ms), baseline);
         save_metrics(argv[3], argv[1], "async", gpu, median(async_ms), baseline, median(async_total));
+        save_transfer_metrics(argv[3], median(naive_total), median(tiled_total), median(async_total));
         CUDA(cudaEventDestroy(start));
         CUDA(cudaEventDestroy(stop));
         CUDA(cudaFree(device_input));
         CUDA(cudaFree(device_output));
+        CUDA(cudaFreeHost(host_input));
+        CUDA(cudaFreeHost(host_output));
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
